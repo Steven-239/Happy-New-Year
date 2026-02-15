@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>New Year Wish from Steven</title>
+<meta name="viewport" content="width=device-width,initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+    body {
+        margin: 0; height: 100vh;
+        background: radial-gradient(circle at center, #4d0a0a 0%, #000000 100%);
+        overflow: hidden;
+        font-family: "Helvetica Neue", "Hiragino Sans", "Meiryo", sans-serif;
+        display: flex; justify-content: center; align-items: center;
+        color: #f3d266 !important;
+    }
+    .ctrl { position: fixed; top: 20px; right: 20px; z-index: 100; display:flex; gap:8px; align-items:center; }
+    .ctrl button {
+        background: rgba(243, 210, 102, 0.15); border: 1.5px solid rgba(243, 210, 102, 0.4);
+        color: #f3d266; border-radius: 20px; padding: 10px 16px;
+        cursor: pointer; backdrop-filter: blur(10px); font-size: 14px;
+    }
+    .ctrl input[type="range"]{ accent-color:#f3d266; }
+    .container { width: 92%; max-width: 380px; z-index: 10; cursor: pointer; }
+    .card {
+        background: rgba(160, 20, 20, 0.25);
+        backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+        border: 2px solid rgba(243, 210, 102, 0.5);
+        border-radius: 35px; padding: 60px 25px;
+        box-shadow: 0 0 50px rgba(243, 210, 102, 0.2);
+        text-align: center; transition: all 0.3s ease;
+    }
+    .text-body { font-size: 17px; line-height: 1.9; color: #f3d266 !important; text-align: justify; min-height: 180px; }
+    .lang-title { font-weight: bold; font-size: 24px; margin-bottom: 25px; display: block; }
+    #signature { margin-top: 30px; font-size: 16px; opacity: 0; text-align: right; transition: opacity 2s ease; font-weight: bold; padding-top: 15px; border-top: 1px solid rgba(243, 210, 102, 0.3); }
+    .guide { font-size: 14px; opacity: 0.8; margin-top: 50px; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(1.05); opacity: 1; } }
+    .sparkle { position: absolute; pointer-events: none; animation: fall linear infinite; z-index: 5; }
+    @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+    .vol-wrapper {
+        display:flex; align-items:center; gap:6px; padding:6px 10px;
+        background: rgba(243,210,102,0.12); border:1px solid rgba(243,210,102,0.35);
+        border-radius: 12px; color:#f3d266;
+    }
+    .vol-wrapper label { font-size:12px; opacity:0.9; }
+</style>
+</head>
+<body>
+
+<!-- 可选兜底音频：如需自带 MP3，可在下方 source 中放你的（可留空） -->
+<audio id="music" loop preload="auto" style="display:none">
+  <!-- <source src="data:audio/mp3;base64,...." type="audio/mpeg"> -->
+</audio>
+
+<div class="ctrl">
+    <button onclick="changeLang(event)" id="langBtn">JP / 中 / EN</button>
+    <button id="musicToggle" onclick="toggleMusic(event)">⏯︎ 音楽</button>
+    <div class="vol-wrapper">
+        <label for="vol">音量</label>
+        <input id="vol" type="range" min="0" max="1" step="0.01" value="0.55" oninput="setVolume(this.value)">
+    </div>
+</div>
+
+<div class="container" onclick="openWish()">
+    <div class="card" id="card">
+        <div id="cover">
+            <div style="font-size: 80px; margin-bottom: 25px;">🧧</div>
+            <div id="coverTitle" style="font-weight: bold; font-size: 26px;">旧正元旦おめでとう</div>
+            <div class="guide">点击开启 Steven 的惊喜祝福</div>
+        </div>
+        <div id="content" style="display:none;">
+            <span class="lang-title" id="typedTitle"></span>
+            <div class="text-body" id="typedContent"></div>
+            <div id="signature">—— Your friend: Steven ✨</div>
+        </div>
+    </div>
+</div>
+
+<script>
+let isOpened = false;
+let currentLang = 0;
+const fallbackAudio = document.getElementById('music');
+const musicBtn = document.getElementById('musicToggle');
+
+function openWish() {
+    if (isOpened) return;
+    isOpened = true;
+
+    initWafuBGM().then(() => {
+        playWafuBGM();
+    }).catch(err => {
+        console.log('WebAudio init failed, fallback to <audio>', err);
+        fallbackAudio.volume = currentVolume;
+        fallbackAudio.play().catch(()=>{});
+    });
+
+    document.getElementById('cover').style.display = 'none';
+    document.getElementById('content').style.display = 'block';
+    startDisplay();
+}
+
+const msgs = [
+    { h: "旧正元旦、おめでとう！✨", d: "新年に向けて、ポジティブなエネルギーを届けたいと思って連絡しました。日本での生活は順調ですか？来年があなたにとって順風満帆で、願いが全て叶い、素晴らしい一年になりますように。", coverT: "旧正元旦おめでとう" },
+    { h: "除夕快乐，万事如意！🏮", d: "在新年来临之际，想给你送去一些正能量。回到日本的生活还顺心吗？祝愿你来年顺风顺水、心想事成，度过无比精彩的一年。在这个特别的日子里，遥祝平安喜乐。", coverT: "新年快乐" },
+    { h: "Happy New Year's Eve! 🌟", d: "Sending you some positive energy as we head into the new year! Hope you've settled back into life in Japan smoothly. May the coming year be smooth sailing for you, and may all your wishes come true!", coverT: "Happy New Year" }
+];
+
+function startDisplay() {
+    const titleEle = document.getElementById('typedTitle');
+    const contentEle = document.getElementById('typedContent');
+    const sigEle = document.getElementById('signature');
+    if(window.timerH) clearTimeout(window.timerH);
+    if(window.timerD) clearTimeout(window.timerD);
+    titleEle.innerHTML = ""; contentEle.innerHTML = ""; sigEle.style.opacity = "0";
+    typeEffect(msgs[currentLang].h, "typedTitle", 70, () => {
+        typeEffect(msgs[currentLang].d, "typedContent", 40, () => { sigEle.style.opacity = "1"; }, 'timerD');
+    }, 'timerH');
+}
+
+function typeEffect(text, eleId, speed, callback, timerKey) {
+    let i = 0; const ele = document.getElementById(eleId);
+    function typing() {
+        if (i < text.length) { ele.innerHTML += text.charAt(i); i++; window[timerKey] = setTimeout(typing, speed); }
+        else if (callback) callback();
+    }
+    typing();
+}
+
+function changeLang(e) {
+    e.stopPropagation();
+    currentLang = (currentLang + 1) % 3;
+    if (isOpened) startDisplay();
+    else document.getElementById('coverTitle').innerText = msgs[currentLang].coverT;
+}
+
+// 飘落特效（保留）
+setInterval(() => {
+    const s = document.createElement("div");
+    s.className = "sparkle";
+    s.innerHTML = ["✨", "🧧", "🏮", "🌸", "🎊"][Math.floor(Math.random() * 5)];
+    s.style.left = Math.random() * 100 + "vw";
+    s.style.fontSize = Math.random() * 20 + 10 + "px";
+    s.style.animationDuration = Math.random() * 3 + 4 + "s";
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 7000);
+}, 400);
+
+/* ---------------------------
+   🎵 和风 · 轻盈治愈 BGM（WebAudio）
+   - 日本 Yo 音阶（D E G A B）
+   - 主：篠笛风（柔和带气息）
+   - 辅：木琴/琴弦感点缀、风铃上扬、轻太鼓
+   - 循环播放，移动端点击后启动
+----------------------------*/
+let audioCtx, masterGain, isPlaying = false;
+let currentVolume = 0.55;
+let schedulerTimer = null;
+
+let bpm = 90;                        // 舒缓节奏（可调：84~96）
+const beatInterval = 60 / bpm;       // 四分音符时长
+const sixteenth = beatInterval / 4;  // 十六分
+const lookahead = 25;                // ms
+const scheduleAheadTime = 0.15;      // s
+let nextStepTime = 0;
+let stepIndex = 0;                   // 十六分音级别的步进
+
+// Yo 音阶（Key: D），跨两组音区以便旋律起伏
+const scaleHz = [
+  293.66, 329.63, 392.00, 440.00, 493.88, // D4 E4 G4 A4 B4
+  587.33, 659.25, 783.99, 880.00, 987.77  // D5 E5 G5 A5 B5
+];
+
+// 旋律索引（-1 休止），慢呼吸的句子，留白多，更治愈
+const melodyPattern = [
+  0, -1,  2, -1,  4, -1,  2, -1,
+  0, -1,  4, -1,  7, -1,  4, -1,
+  9, -1,  7, -1,  4, -1,  2, -1,
+  0, -1,  -1, -1,  2, -1,  0, -1
+]; // 索引映射到 scaleHz（会自动对齐到 0~9 区间）
+
+// 初始化
+function initWafuBGM(){
+  return new Promise((resolve, reject) => {
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = currentVolume;
+      masterGain.connect(audioCtx.destination);
+
+      // 轻微环境感：立体声延迟+微反馈，模拟小空间氛围
+      ambienceL = audioCtx.createDelay(); ambienceR = audioCtx.createDelay();
+      ambienceL.delayTime.value = 0.18;
+      ambienceR.delayTime.value = 0.22;
+      ambGainL = audioCtx.createGain(); ambGainR = audioCtx.createGain();
+      ambGainL.gain.value = 0.12;
+      ambGainR.gain.value = 0.12;
+
+      // 合并立体声（简单：左右都混到 master）
+      ambienceL.connect(ambGainL).connect(masterGain);
+      ambienceR.connect(ambGainR).connect(masterGain);
+
+      // 用于把乐器的一部分“送”到环境延迟
+      sendToAmbience = (node) => { node.connect(ambienceL); node.connect(ambienceR); };
+
+      resolve();
+    }catch(e){ reject(e); }
+  });
+}
+
+// 控制
+function playWafuBGM(){
+  if(!audioCtx) return;
+  if(audioCtx.state === 'suspended'){ audioCtx.resume(); }
+  isPlaying = true;
+  musicBtn.textContent = '⏸︎ 音楽';
+  nextStepTime = audioCtx.currentTime + 0.05;
+  scheduler(); // 先调度一次
+  schedulerTimer = setInterval(scheduler, lookahead);
+}
+function stopWafuBGM(){
+  isPlaying = false;
+  musicBtn.textContent = '▶︎ 音楽';
+  if(schedulerTimer){ clearInterval(schedulerTimer); schedulerTimer = null; }
+}
+
+// 调度器
+function scheduler(){
+  if(!isPlaying) return;
+  while(nextStepTime < audioCtx.currentTime + scheduleAheadTime){
+    scheduleAt(nextStepTime, stepIndex);
+    nextStepTime += sixteenth;
+    stepIndex++;
+  }
+}
+
+// 在特定时间点安排事件
+function scheduleAt(t, step){
+  const beatPos = Math.floor(step / 4) % 4; // 拍内位置（0..3）
+  const isBarStart = (beatPos === 0 && step % 16 === 0); // 每小节开始（以 4 拍为一小节）
+
+  // 1) 轻太鼓：每小节第 1 拍，和第 3 拍次轻
+  if(step % 16 === 0){ playTaiko(t, 0.55); }
+  if(step % 16 === 8){ playTaiko(t, 0.35); }
+
+  // 2) 旋律（篠笛风）：每 2 拍一个音（留白多、呼吸感）
+  if(step % 8 === 0){
+    const idx = melodyPattern[(step/8) % melodyPattern.length];
+    if(idx >= 0){
+      const freq = scaleHz[idx % scaleHz.length];
+      // 主旋律音
+      playShakuhachiLike(t, freq, 0.55, 0.32);
+      // 偶尔高八度轻声叠一层，增加通透感
+      if(Math.random() < 0.2){
+        playShakuhachiLike(t + 0.02, freq*2, 0.4, 0.12, true);
+      }
+    }
+  }
+
+  // 3) 木琴/琴弦感点缀：在第 2、4 拍的“后半拍”偶发触发
+  if(step % 8 === 2 || step % 8 === 6){
+    if(Math.random() < 0.35){
+      const pickFreq = scaleHz[(2 + Math.floor(Math.random()*5)) % scaleHz.length]; // 中高音区
+      playKotoLike(t + 0.01, pickFreq, 0.22, 0.22);
+    }
+  }
+
+  // 4) 风铃上扬：每 2 小节末尾小概率点缀
+  if(step % 32 === 31 && Math.random() < 0.45){
+    playFurinChime(t + 0.04);
+  }
+}
+
+/* === 乐器定义 === */
+
+// 篠笛风：正弦 + 气息噪声（带带宽的 bandpass），微颤音与轻微上滑
+function playShakuhachiLike(time, freq, dur=0.6, gain=0.3, airy=false){
+  const osc = audioCtx.createOscillator();
+  const breath = audioCtx.createBufferSource();
+  const g = audioCtx.createGain();
+
+  // 正弦基音
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq * 1.02, time);         // 轻微上滑起音
+  osc.frequency.exponentialRampToValueAtTime(freq, time + Math.min(0.12, dur*0.35));
+
+  // 颤音（微小）
+  const vibrato = audioCtx.createOscillator();
+  const vibratoGain = audioCtx.createGain();
+  vibrato.frequency.value = 5;        // 5 Hz
+  vibratoGain.gain.value = freq * 0.003; // 0.3% 频偏
+  vibrato.connect(vibratoGain).connect(osc.frequency);
+
+  // 气息噪声：窄带 bandpass
+  const noiseBuf = createNoiseBuffer(0.15);
+  breath.buffer = noiseBuf; breath.loop = true;
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = airy ? 1400 : 1100;
+  bp.Q.value = 3.2;
+  const breathGain = audioCtx.createGain();
+  breathGain.gain.setValueAtTime(airy ? 0.22 : 0.16, time);
+
+  // 音量包络（柔和攻击 + 自然衰减）
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.exponentialRampToValueAtTime(gain, time + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+  // 路由
+  osc.connect(g); g.connect(masterGain);
+  // 送少量到环境延迟
+  const gSend = audioCtx.createGain(); gSend.gain.value = 0.25;
+  osc.connect(gSend); sendToAmbience(gSend);
+
+  breath.connect(bp).connect(breathGain).connect(g);
+  // 气息也稍微送到环境
+  const bSend = audioCtx.createGain(); bSend.gain.value = 0.15;
+  bp.connect(bSend); sendToAmbience(bSend);
+
+  // 开始/停止
+  vibrato.start(time);
+  osc.start(time);
+  breath.start(time);
+  osc.stop(time + dur + 0.05);
+  breath.stop(time + dur + 0.05);
+  vibrato.stop(time + dur + 0.06);
+}
+
+// 木琴 / 琴弦感（简化拨弦）：瞬态噪声 + 亮三角波，快速衰减
+function playKotoLike(time, freq, dur=0.2, gain=0.2){
+  // 亮基音
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  const hp = audioCtx.createBiquadFilter();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, time);
+  hp.type = 'highpass'; hp.frequency.value = 600;
+
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.exponentialRampToValueAtTime(gain, time + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+  osc.connect(hp).connect(g).connect(masterGain);
+  // 送到环境
+  const send = audioCtx.createGain(); send.gain.value = 0.18;
+  hp.connect(send); sendToAmbience(send);
+
+  // 拨弦瞬态（带带宽的短噪声）
+  const click = audioCtx.createBufferSource();
+  click.buffer = createNoiseBuffer(0.06);
+  const bp = audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value = 2500; bp.Q.value = 1.2;
+  const cg = audioCtx.createGain(); cg.gain.value = 0.12;
+  click.connect(bp).connect(cg).connect(masterGain);
+  const cs = audioCtx.createGain(); cs.gain.value = 0.1; bp.connect(cs); sendToAmbience(cs);
+
+  osc.start(time);
+  osc.stop(time + dur + 0.02);
+  click.start(time);
+  click.stop(time + 0.07);
+}
+
+// 风铃：两个泛音上滑，通透明亮
+function playFurinChime(time){
+  const base = 1760; // A6
+  const o1 = audioCtx.createOscillator();
+  const o2 = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  const hp = audioCtx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value = 900;
+
+  o1.type='sine'; o2.type='sine';
+  o1.frequency.setValueAtTime(base, time);
+  o2.frequency.setValueAtTime(base * 1.5, time); // 五度
+
+  // 轻微上滑
+  o1.frequency.exponentialRampToValueAtTime(base*1.08, time + 0.18);
+  o2.frequency.exponentialRampToValueAtTime(base*1.08*1.5, time + 0.18);
+
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.exponentialRampToValueAtTime(0.22, time + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + 0.25);
+
+  o1.connect(hp).connect(g).connect(masterGain);
+  const send = audioCtx.createGain(); send.gain.value = 0.22;
+  hp.connect(send); sendToAmbience(send);
+
+  o1.start(time); o2.start(time);
+  o1.stop(time + 0.28); o2.stop(time + 0.28);
+}
+
+// 轻太鼓：低频正弦 + 低通噪声瞬态
+function playTaiko(time, strength=0.5){
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(120, time);
+  osc.frequency.exponentialRampToValueAtTime(80, time + 0.12);
+
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.exponentialRampToValueAtTime(strength * 0.6, time + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + 0.16);
+
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = createNoiseBuffer(0.08);
+  const lp = audioCtx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value = 400;
+  const ng = audioCtx.createGain(); ng.gain.value = strength * 0.14;
+
+  osc.connect(g).connect(masterGain);
+  noise.connect(lp).connect(ng).connect(masterGain);
+
+  // 少量环境
+  const send = audioCtx.createGain(); send.gain.value = 0.1 * strength;
+  g.connect(send); sendToAmbience(send);
+
+  osc.start(time);
+  osc.stop(time + 0.18);
+  noise.start(time);
+  noise.stop(time + 0.1);
+}
+
+// 生成短噪声缓冲
+function createNoiseBuffer(seconds=0.2){
+  const len = Math.max(1, Math.floor(audioCtx.sampleRate * seconds));
+  const buffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<len;i++){ data[i] = Math.random()*2 - 1; }
+  return buffer;
+}
+
+/* 控制区 */
+function toggleMusic(e){
+  e.stopPropagation();
+  if(!audioCtx){
+    initWafuBGM().then(()=>{ playWafuBGM(); }).catch(()=>{
+      fallbackAudio.volume = currentVolume;
+      fallbackAudio.play();
+    });
+    return;
+  }
+  if(isPlaying){
+    stopWafuBGM();
+    fallbackAudio.pause();
+  }else{
+    if(audioCtx.state === 'suspended'){ audioCtx.resume(); }
+    playWafuBGM();
+    if(!fallbackAudio.paused){ fallbackAudio.pause(); }
+  }
+}
+function setVolume(v){
+  currentVolume = Number(v);
+  if(masterGain){ masterGain.gain.value = currentVolume; }
+  if(fallbackAudio){ fallbackAudio.volume = currentVolume; }
+}
+</script>
+</body>
+</html>
